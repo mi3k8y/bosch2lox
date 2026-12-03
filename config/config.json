@@ -1,0 +1,54 @@
+{
+  "http_port": 8078,
+  "http_bind": "0.0.0.0",
+  "api_key": "",
+  "poll_interval": 60,
+  "loglevel": "INFO",
+  "device": {
+    "host": "",
+    "gateway_password": "",
+    "private_password": ""
+  },
+  "points": [
+    {
+      "id": "outdoor_temp",
+      "path": "/system/sensors/temperatures/outdoor_t1"
+    },
+    {
+      "id": "supply_temp",
+      "path": "/system/sensors/temperatures/supply_t1"
+    }
+  ],
+  "modes": {
+    "heating": {
+      "label": "Vytapeni",
+      "num": 1,
+      "writes": [],
+      "match": []
+    },
+    "cooling": {
+      "label": "Chlazeni",
+      "num": 2,
+      "writes": [],
+      "match": []
+    },
+    "summer": {
+      "label": "Trvale leto",
+      "num": 3,
+      "writes": [],
+      "match": []
+    },
+    "auto": {
+      "label": "Automaticky",
+      "num": 4,
+      "writes": [],
+      "match": []
+    }
+  },
+  "udp": {
+    "enabled": false,
+    "host": "",
+    "port": 0,
+    "prefix": "bosch2lox"
+  }
+}

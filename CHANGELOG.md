@@ -1,0 +1,37 @@
+# Changelog
+
+## 0.3.1 - 2026-12-04
+- First public release on GitHub.
+- Documentation: full README, Czech guide (docs/NAVOD_cs.md), screenshots.
+- Scan table layout: paths no longer wrap in the middle of a word.
+
+## 0.3.0 - 2026-12-04
+- Fault reporting: `/system/healthStatus` and `/notifications` are polled and exposed as `fault`
+  (0 ok, 1 maintenance, 2 error), `fault_count` and `fault_code`; details are shown in the web UI and logged.
+- Text data points (e.g. hot water charge `stop`/`start`) are exposed to Loxone as their index in
+  `allowedValues`; the legend is shown in the Loxone section.
+- Loxone output template contains ready-made commands for the one-off hot water charge when the device offers it.
+- More suggested status points (supply setpoint, hot water setpoint, hot water charge).
+
+## 0.2.0 - 2026-12-04
+- Setup guide at the top of the web UI (connection -> scan -> modes -> Loxone) with progress ticks.
+- Device scan shows a plain-language meaning for every known data point (descriptions.json).
+- "Suggest modes from scan": fills heating / cooling / summer / automatic from the detected
+  suWiSwitchMode switch and proposes useful status points. Nothing is saved until confirmed.
+- New mode "auto" (automatic summer/winter changeover), number 4.
+- Loxone wizard: step-by-step import of the Virtual Output and Virtual HTTP Input templates, with a table
+  of every command and input and what it means. Templates contain only configured modes and use readable titles.
+- Mode buttons in the web UI ask for confirmation before switching the heat pump.
+
+## 0.1.2 - 2026-12-03
+- New plugin icon (red).
+
+## 0.1.1 - 2026-12-03
+- Show/hide toggle for both passwords (stored values are fetched only through the LoxBerry web UI, never over the LAN API).
+- Set the personal password directly in the gateway (PUT /gateway/userpassword) when it was paired only through the cloud.
+- Fix: secrets and userpassword endpoints are restricted to localhost.
+
+## 0.1.0 - 2026-12-03
+- First release: local KM200 protocol (AES-256-ECB), connection test with diagnosis of cloud-only pairing,
+  device scan, configurable heating / cooling / summer modes, status points, HTTP API, optional UDP push,
+  Loxone Config templates.

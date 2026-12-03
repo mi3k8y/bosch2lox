@@ -1,0 +1,20 @@
+name: Tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.11"]   # 3.9 = LoxBerry on Debian bullseye
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install Python ${{ matrix.python }} and dependencies
+        run: |
+          uv venv -p ${{ matrix.python }} .venv
+          uv pip install -p .venv/bin/python -r bin/requirements.txt
+      - name: End-to-end test against an emulated gateway
+        run: .venv/bin/python tests/test_bosch2lox.py
+      - name: Source files are pure ASCII
+        run: "! grep -rnP '[^\\x00-\\x7F]' --include=*.py --include=*.sh --include=*.cfg ."
