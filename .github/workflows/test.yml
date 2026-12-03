@@ -17,4 +17,4 @@ jobs:
       - name: End-to-end test against an emulated gateway
         run: .venv/bin/python tests/test_bosch2lox.py
       - name: Source files are pure ASCII
-        run: "! grep -rnP '[^\\x00-\\x7F]' --include=*.py --include=*.sh --include=*.cfg ."
+        run: "! grep -rnP '[^\\x00-\\x7F]' --include=*.py --include=*.sh --include=*.cfg --exclude-dir=.venv --exclude-dir=.git ."
