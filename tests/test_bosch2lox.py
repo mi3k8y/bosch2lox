@@ -50,6 +50,22 @@ TREE = {
 LOCKED = {"/solarCircuits"}
 
 
+MS_CALLS = []
+
+
+class FakeMiniserver(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        MS_CALLS.append((self.path, self.headers.get("Authorization", "")))
+        body = b'<LL control="dev/sps/io/x" value="1" Code="200"/>'
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
 class Fake(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -101,6 +117,13 @@ def main():
     host = "127.0.0.1:%d" % fake.server_port
 
     tmp = tempfile.mkdtemp()
+    ms = ThreadingHTTPServer(("127.0.0.1", 0), FakeMiniserver)
+    threading.Thread(target=ms.serve_forever, daemon=True).start()
+    os.makedirs(os.path.join(tmp, "lb", "config", "system"))
+    with open(os.path.join(tmp, "lb", "config", "system", "general.json"), "w") as fh:
+        json.dump({"Miniserver": {"2": {"Name": "MS2", "Ipaddress": "127.0.0.1", "Port": str(ms.server_port),
+                                         "Admin_raw": "lbuser", "Pass_raw": "lb-secret-pw"}}}, fh)
+    os.environ["LBHOMEDIR"] = os.path.join(tmp, "lb")
     cfgp = os.path.join(tmp, "config.json")
     t = threading.Thread(target=service.run, args=(cfgp, os.path.join(tmp, "l.log"), 18978, tmp), daemon=True)
     t.start()
@@ -146,12 +169,28 @@ def main():
     # one-off hot water charge + a fault reported by the gateway
     get(base + "/api/set?path=/dhwCircuits/dhw1/charge&value=start")
     TREE["/system/healthStatus"]["value"] = "error"
-    TREE["/notifications"]["values"] = [{"t": "2026-12-04T00:00:00", "dcd": "A11", "ccd": 5279, "cat": "a"}]
+    TREE["/notifications"]["values"] = [{"t": "2026-12-04T12:16:23", "dcd": "A01", "ccd": 5246, "cat": "C"},
+                                        {"t": "2026-12-04T12:17:00", "dcd": "A11", "ccd": 99999}]
+    post("/api/config", {"loxone_text": {"enabled": True, "miniserver": "2", "input": "21b5-text-uuid"}})
     time.sleep(3)
     st = get(base + "/api/status")
-    assert st["dhw_charge"] == 1 and st["fault"] == 2 and st["fault_code"] == 5279 and st["fault_count"] == 1, st
+    assert st["dhw_charge"] == 1 and st["fault"] == 2 and st["fault_code"] == 5246 and st["fault_count"] == 2, st
+    assert st["fault_text"].startswith("A01-5246 Poplach Z1: elektrick") and st["fault_text"].endswith("(+1)"), st
     det = get(base + "/api/details")
-    assert det["point_text"]["dhw_charge"] == "start" and det["faults"][0]["dcd"] == "A11", det
+    assert det["point_text"]["dhw_charge"] == "start" and det["faults"][0]["dcd"] == "A01", det
+    d0, d1 = det["faults_decoded"]
+    assert d0["known"] and d0["level"] == "Customer" and len(d0["alternatives"]) == 12 and "boost" in d0["title_en"], d0
+    assert not d1["known"] and d1["label"] == "A11-99999" and d1["title"] == "", d1
+    # fault text pushed to the Miniserver virtual text input with the LoxBerry login, credentials never exposed
+    assert MS_CALLS, "no call to the Miniserver"
+    path, authz = MS_CALLS[-1]
+    assert path.startswith("/dev/sps/io/21b5-text-uuid/A01-5246%20Poplach%20Z1") and authz.startswith("Basic "), MS_CALLS[-1]
+    mss = get(base + "/api/miniservers")["result"]
+    assert mss == [{"no": "2", "name": "MS2", "ip": "127.0.0.1"}], mss
+    assert get(base + "/api/loxone_text/test")["ok"] and MS_CALLS[-1][0].endswith("/Bosch2Lox%20test")
+    look = get(base + "/api/errorcode/5448")["result"]
+    assert look["known"] and "chladiva" in look["title"] and look["title_en"], look
+    assert "lb-secret-pw" not in json.dumps(det) + json.dumps(mss)
     TREE["/system/healthStatus"]["value"] = "ok"
     TREE["/notifications"]["values"] = []
     get(base + "/api/mode/heating")
@@ -187,7 +226,9 @@ def main():
     xml = urllib.request.urlopen(base + "/api/loxone/vi.xml").read().decode()
     assert '"outdoor_temp":\\v' in xml
     log = open(os.path.join(tmp, "l.log")).read()
-    assert PRIV not in log and "abcdEFGH" not in log
+    assert PRIV not in log and "abcdEFGH" not in log and "lb-secret-pw" not in log and "lbuser" not in log
+    time.sleep(2.5)
+    assert get(base + "/api/status")["fault_text"] == "-" and MS_CALLS[-1][0].endswith("/-"), MS_CALLS[-1]
     print("ALL TESTS PASSED")
 
 

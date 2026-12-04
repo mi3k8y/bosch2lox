@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 - 2026-12-04
+- Fault decoding: every notification is shown with its display code, numeric cause code, a Czech title, the
+  English original, description, responsibility level and the list of possible causes with actions
+  (163 heat pump codes; table from bosch-thermostat-client, Apache License 2.0).
+- New status field `fault_text` (e.g. `A01-5246 Poplach Z1: ...`, `-` when there is no fault) and code lookup
+  in the web UI and at `/api/errorcode/<code>`.
+- Optional push of the fault text to a Loxone Virtual Text Input, using the Miniserver login stored in
+  LoxBerry (never logged, never returned by the API). New endpoints `/api/miniservers` and
+  `/api/loxone_text/test`.
+- The log shows decoded fault lines instead of raw JSON.
+
 ## 0.3.1 - 2026-12-04
 - First public release on GitHub.
 - Documentation: full README, Czech guide (docs/NAVOD_cs.md), screenshots.

@@ -168,6 +168,7 @@ Built-in fields:
 | `fault` | 0 OK, 1 maintenance request / notification, 2 fault |
 | `fault_count` | number of active notifications |
 | `fault_code` | numeric code of the first active notification (0 = none) |
+| `fault_text` | text only (not in the Loxone input template): display code, numeric code and Czech title of the first notification, e.g. `A01-5246 Poplach Z1: ...`; `-` when there is none |
 
 ## Faults
 
@@ -175,11 +176,29 @@ Every poll the plugin reads `/system/healthStatus` and `/notifications`.
 
 - `fault` = 2 when the health status is `error`, 1 when it is `maintenance` or when the notification list is
   not empty, otherwise 0.
-- The raw notification entries are shown in the web UI and written to the plugin log.
-- The meaning of a code is in the heat pump's manual.
+- Every entry is decoded: display code (`dcd`, e.g. `A01`), numeric cause code (`ccd`, e.g. `5246`), a
+  title (Czech, with the English original), a description, who can deal with it (user / installer) and a
+  list of possible causes with the recommended action. The web UI shows all of it; the log gets one line.
+- **Look up a code** in the Status section shows the same information for any code you type in.
+- The code table covers 163 heat pump codes (5xxx range and a few controller codes). It comes from the
+  community project bosch-thermostat-client and is **not official manufacturer documentation**; unknown
+  codes are shown as numbers only. The heat pump's manual and your installer have the last word.
 
 In Loxone, connect `fault` to a "Greater than 0" block and fill in its "message on" text to get a push
 notification, and show `fault_code` in a status block.
+
+### Fault text in Loxone
+
+A Virtual HTTP Input can only read numbers, so the plugin can push the text itself:
+
+1. In Loxone Config create a **Virtual Text Input** (e.g. "Heat pump fault text").
+2. In the plugin's **Settings** switch on *Text poruchy do Loxone*, pick the Miniserver (from the LoxBerry
+   Miniserver settings) and enter the UUID of the text input (or its name, if it has no spaces or slashes).
+3. *Poslat zkusebni text* sends a test string.
+
+The plugin then sends e.g. `A01-5246 Poplach Z1: ...` whenever the text changes (and every 30 minutes), and
+`-` when the fault is gone. It uses the Miniserver address and login stored in LoxBerry; the login is read
+at send time and is never logged or returned by the API.
 
 ## Loxone
 
@@ -233,7 +252,10 @@ Base URL `http://<loxberry>:8078`. All calls are GET unless noted. If an API key
 |---|---|
 | `/api/status` | flat JSON with all fields, numbers only - for Loxone |
 | `/api/status/<field>` | one value as plain text |
-| `/api/details` | state, text values, legends, point errors, notifications, mode readiness |
+| `/api/details` | state, text values, legends, point errors, notifications (raw and decoded), mode readiness |
+| `/api/errorcode/<code>` | meaning of a numeric fault code |
+| `/api/miniservers` | Miniservers configured in LoxBerry (number, name, address - no credentials) |
+| `/api/loxone_text/test` | send a test string to the configured Virtual Text Input |
 | `/api/mode/<heating\|cooling\|summer\|auto>` | switch mode |
 | `/api/get?path=/x/y` | read any data point (decrypted JSON from the module) |
 | `/api/set?path=/x/y&value=v` | write any writeable data point; numbers are sent as numbers, everything else as text |
@@ -249,7 +271,7 @@ Example status:
 
 ```json
 {"online":1,"auth":1,"mode":"heating","mode_num":1,"error":"","last_poll":1796340590,
- "fault":0,"fault_count":0,"fault_code":0,
+ "fault":0,"fault_count":0,"fault_code":0,"fault_text":"-",
  "outdoor_temp":0.1,"supply_temp":42.0,"supply_setpoint":40.0,"dhw_temp":58.2,"dhw_charge":0}
 ```
 
@@ -316,7 +338,8 @@ counters (`/heatSources/*/energyMonitoring/...`) are refused locally. Use a real
 - Switching to cooling, summer and automatic, the one-off hot water charge and fault reporting were verified
   against an emulated module only. On the real Compress 7000i AW the write path was verified with the mode that
   was already active. Field reports are welcome.
-- The format of fault entries in `/notifications` is taken from community knowledge of the protocol.
+- The format of fault entries in `/notifications` was confirmed on a real Compress 7000i AW (A01 / 5246).
+  The meanings of the codes come from a community table, see [Faults](#faults).
 - The web UI and the data point descriptions are in Czech.
 - One heat pump (one IP module) per plugin instance.
 
@@ -331,8 +354,9 @@ python3 tests/test_bosch2lox.py      # end-to-end test against an emulated gatew
 Source files (`.py`, `.sh`, `.cfg`) are kept pure ASCII for LoxBerry; non-ASCII texts live in
 `descriptions.json` (escaped) and in the PHP page. A GitHub release tagged `vX.Y.Z` builds and attaches the ZIP.
 
-Layout: `bin/bosch2lox/km200.py` (protocol), `service.py` (polling, API), `loxone.py` (templates),
-`descriptions.json` (data point meanings), `webfrontend/htmlauth/` (web UI).
+Layout: `bin/bosch2lox/km200.py` (protocol), `service.py` (polling, API), `faults.py` (fault decoding),
+`lbms.py` (text push to the Miniserver), `loxone.py` (templates), `descriptions.json` (data point meanings),
+`errorcodes.json` + `errorcodes_cs.json` (fault codes), `webfrontend/htmlauth/` (web UI).
 
 ## Credits
 
@@ -340,6 +364,9 @@ The local protocol was worked out by the home automation community long before t
 of the FHEM KM200 module, the ioBroker km200 and ems-esp adapters, the openHAB KM200 binding and the
 bosch-thermostat-client library for Home Assistant, whose public work documents how these gateways talk.
 
+The fault code table (`bin/bosch2lox/errorcodes.json`) is taken from bosch-thermostat-client by Pawel Szafer,
+licensed under the Apache License 2.0 - see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## License
 
-MIT - see [LICENSE](LICENSE).
+MIT - see [LICENSE](LICENSE). Third-party data: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

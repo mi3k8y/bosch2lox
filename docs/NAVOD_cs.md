@@ -89,6 +89,7 @@ V pluginu je oddíl **Napojení na Loxone** s postupem a dvěma šablonami:
 | `auth` | 1 = přihlášení funguje |
 | `fault` | 0 v pořádku, 1 údržba / hlášení, 2 porucha |
 | `fault_code` | číselný kód první poruchy |
+| `fault_text` | jen text (není v šabloně vstupu): kód a český název první poruchy, např. `A01-5246 Poplach Z1: …`; bez poruchy `-` |
 | další | sledované hodnoty, které si v pluginu zvolíte |
 
 Textové hodnoty (např. `stop` / `start`) chodí do Loxone jako čísla 0, 1, 2 ... podle pořadí v seznamu
@@ -100,6 +101,18 @@ povolených hodnot; legenda je v pluginu.
 - Změnu režimu zpozděte o minutu až dvě, ať se kompresor nepřepíná sem a tam.
 - Chlazení blokujte, když je venku zima.
 - Notifikaci poruchy uděláte blokem „Větší než 0“ na vstupu `fault` s vyplněnou zprávou při zapnutí.
+
+### Význam poruch a text poruchy v Loxone
+
+- V části **Stav** plugin u každé poruchy ukáže kód na displeji (např. `A01`), číselný kód příčiny (např. `5246`),
+  český název, anglický originál, popis, kdo ji může řešit (uživatel / servis) a seznam možných příčin s postupem.
+- Pole **Vyhledat kód poruchy** ukáže totéž pro libovolný kód.
+- Tabulka má 163 kódů tepelných čerpadel a pochází z komunitního projektu bosch-thermostat-client. Není to oficiální
+  dokumentace výrobce – rozhodující je návod k čerpadlu a servis. Neznámý kód se zobrazí jen jako číslo.
+- **Text do Loxone:** virtuální HTTP vstup umí jen čísla, proto plugin text posílá sám. V Loxone Configu vytvořte
+  *virtuální textový vstup*, v **Nastavení** pluginu zapněte „Text poruchy do Loxone“, vyberte Miniserver a zadejte
+  UUID vstupu (nebo název bez mezer a lomítek). Plugin pošle např. `A01-5246 Poplach Z1: …`, bez poruchy `-`.
+  Přihlášení k Miniserveru si bere z nastavení LoxBerry; nikam ho nezapisuje.
 
 ## Sledované hodnoty
 

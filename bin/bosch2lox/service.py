@@ -11,10 +11,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import km200, loxone
+from . import faults, km200, lbms, loxone
 
 LOG = logging.getLogger("bosch2lox")
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 MASK = "********"
 
 DEFAULT_MODES = {
@@ -37,6 +37,7 @@ DEFAULT_CONFIG = {
     ],
     "modes": copy.deepcopy(DEFAULT_MODES),
     "udp": {"enabled": False, "host": "", "port": 0, "prefix": "bosch2lox"},
+    "loxone_text": {"enabled": False, "miniserver": "1", "input": ""},
 }
 
 ID_RE = re.compile(r"^[a-z0-9_]{1,32}$")
@@ -184,7 +185,7 @@ class Config:
             return
         merged = copy.deepcopy(DEFAULT_CONFIG)
         for k, v in loaded.items():
-            if k in ("device", "udp") and isinstance(v, dict):
+            if k in ("device", "udp", "loxone_text") and isinstance(v, dict):
                 merged[k].update(v)
             elif k == "modes" and isinstance(v, dict):
                 for mk, mv in v.items():
@@ -219,7 +220,7 @@ class Manager:
         self.data_dir = data_dir or os.path.join(os.path.dirname(os.path.abspath(config_path)), "data")
         self.client = None
         self.state = {"online": 0, "auth": 0, "mode": "", "mode_num": 0, "error": "", "last_poll": 0,
-                      "fault": 0, "fault_count": 0, "fault_code": 0}
+                      "fault": 0, "fault_count": 0, "fault_code": 0, "fault_text": "-"}
         self.points = {}
         self.point_text = {}
         self.point_legend = {}
@@ -227,6 +228,10 @@ class Manager:
         self.health = ""
         self.point_errors = {}
         self.last_sent = {}
+        self.decoded = []
+        self.text_sent = None
+        self.text_sent_at = 0
+        self.text_status = ""
         self.stop = threading.Event()
         self.wake = threading.Event()
         self.scan = {"running": False, "current": "", "visited": 0, "pending": 0, "started": 0, "finished": 0}
@@ -278,6 +283,8 @@ class Manager:
         self._set_state(online=online, auth=auth, error=err, mode=mode, mode_num=mode_num,
                         last_poll=int(time.time()), **fault)
         self.push_udp()
+        if auth:
+            self.push_text()
 
     def read_faults(self):
         """Health status + active notifications -> fault (0 ok, 1 maintenance, 2 error), count and code."""
@@ -295,23 +302,33 @@ class Manager:
         level = HEALTH_LEVEL.get(health.lower(), 0)
         if items and level == 0:
             level = 1
-        code = 0
-        for item in items:
-            for key in ("ccd", "errorCode", "code"):
-                try:
-                    code = int(item.get(key))
-                    break
-                except (TypeError, ValueError):
-                    continue
-            if code:
-                break
+        decoded = [faults.decode(i) for i in items]
+        code = next((d["code"] for d in decoded if d["code"]), 0)
         if items != self.faults:
             if items:
-                LOG.warning("notifications: %s", json.dumps(items)[:500])
+                LOG.warning("notifications: %s", "; ".join(
+                    "%s %s" % (d["label"], d["title_en"] or "unknown code") for d in decoded)[:500])
             else:
                 LOG.info("notifications cleared")
-        self.faults, self.health = items, health
-        return {"fault": level, "fault_count": len(items), "fault_code": code}
+        self.faults, self.health, self.decoded = items, health, decoded
+        return {"fault": level, "fault_count": len(items), "fault_code": code,
+                "fault_text": faults.summary(decoded)}
+
+    def push_text(self, force=False):
+        """Send the fault text to a Miniserver virtual text input (on change, and every 30 min)."""
+        cfg = self.config.data.get("loxone_text") or {}
+        if not (cfg.get("enabled") and cfg.get("input")):
+            return None
+        text = self.state.get("fault_text") or "-"
+        if not force and text == self.text_sent and time.time() - self.text_sent_at < 1800:
+            return None
+        ok, msg = lbms.send_text(cfg.get("miniserver", "1"), cfg.get("input"), text)
+        if ok:
+            self.text_sent, self.text_sent_at = text, time.time()
+        if msg != self.text_status or not ok:
+            (LOG.info if ok else LOG.warning)("fault text to Miniserver: %s", msg)
+        self.text_status = msg
+        return ok, msg
 
     def detect_mode(self, values):
         """A mode is active when all its 'match' points have the expected value."""
@@ -497,6 +514,12 @@ class Manager:
                         if v == MASK:
                             continue
                         d["device"][k] = km200.normalize_gateway_password(v) if k == "gateway_password" else v
+            if "loxone_text" in new:
+                lt = new["loxone_text"]
+                d["loxone_text"] = {"enabled": bool(lt.get("enabled")),
+                                    "miniserver": str(lt.get("miniserver") or "1").strip(),
+                                    "input": str(lt.get("input") or "").strip()}
+                self.text_sent = None
             if "udp" in new:
                 u = new["udp"]
                 d["udp"]["enabled"] = bool(u.get("enabled"))
@@ -674,6 +697,8 @@ def make_handler(manager, log_path):
                                         "point_text": manager.point_text,
                                         "point_legend": manager.point_legend,
                                         "health": manager.health, "faults": manager.faults,
+                                        "faults_decoded": manager.decoded,
+                                        "text_status": manager.text_status,
                                         "point_desc": {pt["id"]: describe(pt["path"])
                                                        for pt in manager.config.data.get("points", [])},
                                         "modes": {k: {"label": m.get("label"), "num": m.get("num"),
@@ -713,6 +738,15 @@ def make_handler(manager, log_path):
                 if len(p) == 2 and p[1] == "result":
                     return self._send(200, manager.scan_result() or {"leaves": [], "errors": {}})
                 return self._send(200, {"ok": True, "result": manager.scan_status()})
+            if p[0] == "errorcode" and len(p) == 2:
+                return self._send(200, {"ok": True, "result": faults.lookup(p[1])})
+            if p[0] == "miniservers":
+                return self._send(200, {"ok": True, "result": lbms.miniservers()})
+            if p[0] == "loxone_text" and len(p) == 2 and p[1] == "test":
+                cfg = manager.config.data.get("loxone_text") or {}
+                ok, msg = lbms.send_text(cfg.get("miniserver", "1"), cfg.get("input"), "Bosch2Lox test")
+                manager.text_sent = None  # the real text is sent again with the next poll
+                return self._send(200, {"ok": ok, "result": msg})
             if p[0] == "commands":
                 return self._send(200, {"ok": True, "result": extra_commands(manager.scan_result())})
             if p[0] == "suggest":
@@ -767,6 +801,7 @@ def run(config_path, log_path=None, port=None, data_dir=None):
     setup_logging(log_path, manager.config.data.get("loglevel", "INFO"))
     LOG.info("Bosch2Lox %s starting (config %s)", VERSION, config_path)
     load_descriptions()
+    faults.load()
     manager.start()
     http_port = int(port or manager.config.data.get("http_port", 8078))
     server = ThreadingHTTPServer((manager.config.data.get("http_bind", "0.0.0.0"), http_port),

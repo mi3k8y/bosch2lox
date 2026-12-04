@@ -40,6 +40,7 @@ LBWeb::lbheader($template_title, $helplink, $helptemplate);
   #b2l .wiz ol { margin: 6px 0 6px 18px; padding: 0; } #b2l .wiz li { margin: 7px 0; }
   #b2l .desc { color: #444; font-size: .9em; }
   #b2l #scantable td:first-child { width: 37%; } #b2l #scantable td:nth-child(3) { white-space: nowrap; }
+  #b2l details { margin: 6px 0; } #b2l details summary { cursor: pointer; color: #2e7d32; }
   #b2l .modes h3 { margin: 0 0 6px; font-size: 1.05em; }
 </style>
 
@@ -52,6 +53,10 @@ LBWeb::lbheader($template_title, $helplink, $helptemplate);
   <div class="muted" id="svc">Načítám…</div>
   <table id="statetable"><tbody></tbody></table>
   <p id="modebtns"></p>
+  <div class="pw" style="max-width:420px"><input type="text" id="ec_code" data-role="none" placeholder="Vyhledat kód poruchy, např. 5246">
+    <button data-role="none" class="sec" onclick="lookupCode()">Vyhledat</button></div>
+  <div id="ec_res"></div>
+  <div class="muted">Významy kódů pocházejí z komunitní tabulky (projekt bosch-thermostat-client), české názvy jsou překlad. Není to oficiální dokumentace výrobce.</div>
 
   <h2>Připojení k IP-Modulu</h2>
   <div class="grid">
@@ -117,6 +122,10 @@ LBWeb::lbheader($template_title, $helplink, $helptemplate);
     <div><label>UDP cíl (IP Miniserveru)</label><input type="text" id="u_host" data-role="none"></div>
     <div><label>UDP port</label><input type="number" id="u_port" data-role="none"></div>
     <div><label>UDP prefix</label><input type="text" id="u_prefix" data-role="none"></div>
+    <div><label>Text poruchy do Loxone</label><select id="t_en" data-role="none"><option value="1">zapnuto</option><option value="0">vypnuto</option></select></div>
+    <div><label>Miniserver (z nastavení LoxBerry)</label><select id="t_ms" data-role="none"></select></div>
+    <div><label>Virtuální textový vstup (UUID nebo název)</label><input type="text" id="t_in" data-role="none" placeholder="UUID vstupu z Loxone Configu"></div>
+    <div style="align-self:end"><button data-role="none" class="sec" onclick="testText()">Poslat zkušební text</button></div>
   </div>
   <p><button data-role="none" onclick="saveAll()">Uložit režimy, hodnoty a nastavení</button>
      <button data-role="none" class="sec" onclick="restartSvc()">Restart služby</button></p>
@@ -164,6 +173,10 @@ function loadConfig() {
     $('s_log').value = c.loglevel || 'INFO';
     $('u_en').value = c.udp.enabled ? '1' : '0'; $('u_host').value = c.udp.host || ''; $('u_port').value = c.udp.port || '';
     $('u_prefix').value = c.udp.prefix || 'bosch2lox';
+    var lt = c.loxone_text || {}; $('t_en').value = lt.enabled ? '1' : '0'; $('t_in').value = lt.input || '';
+    api('/api/miniservers').then(function (r) { $('t_ms').innerHTML = (r.result || []).map(function (m) {
+      return '<option value="' + esc(m.no) + '">' + esc(m.no + ' – ' + (m.name || '') + ' (' + m.ip + ')') + '</option>'; }).join('') || '<option value="1">1</option>';
+      $('t_ms').value = lt.miniserver || '1'; }).catch(function () {});
     $('points').value = (c.points || []).map(function (p) { return p.id + ' = ' + p.path; }).join('\n');
     var h = '';
     MODE_ORDER.forEach(function (k) { var m = c.modes[k] || {};
@@ -188,13 +201,16 @@ function loadState() {
     rows += '<tr><th style="width:30%">Režim</th><td>' + esc(label) + ' (mode_num = ' + s.mode_num + ')</td></tr>';
     var fl = ['<span class="dot on"></span>bez poruchy', '<span class="dot" style="background:#f39c12"></span>požadována údržba / hlášení', '<span class="dot err"></span>PORUCHA'][s.fault] || '';
     rows += '<tr><th>Poruchy</th><td>' + fl + ' (fault = ' + s.fault + (s.fault_code ? ', kód ' + s.fault_code : '') + ')' +
-      (d.faults || []).map(function (f) { return '<br><span class="muted">' + esc(JSON.stringify(f)) + '</span>'; }).join('') + '</td></tr>';
+      (d.faults_decoded || []).map(faultBox).join('') + '</td></tr>';
     (CFG ? CFG.points : []).forEach(function (p) {
       var e = d.point_errors[p.id];
       rows += '<tr><th>' + esc((d.point_desc || {})[p.id] || p.id) + '</th><td>' + (e ? '<span class="muted">' + esc(e) + '</span>' :
         ((d.point_text || {})[p.id] != null ? esc(d.point_text[p.id]) + ' (= ' + esc(s[p.id]) + ')' : esc(s[p.id]))) +
         ' <span class="muted">' + esc(p.id) + ' · ' + esc(p.path) + '</span></td></tr>'; });
-    document.querySelector('#statetable tbody').innerHTML = rows;
+    var tb = document.querySelector('#statetable tbody'), opened = {};
+    tb.querySelectorAll('details[open]').forEach(function (x) { opened[x.getAttribute('data-k')] = 1; });
+    tb.innerHTML = rows;
+    tb.querySelectorAll('details').forEach(function (x) { if (opened[x.getAttribute('data-k')]) x.open = true; });
     var b = '';
     MODE_ORDER.forEach(function (k) { var m = d.modes[k]; if (!m) return;
       b += '<button data-role="none" ' + (m.ready ? '' : 'class="sec" title="Režim zatím nemá nastavený zápis"') +
@@ -202,6 +218,27 @@ function loadState() {
     $('modebtns').innerHTML = b;
   }).catch(function (e) { $('svc').innerHTML = '<span class="dot err"></span>' + esc(e.message); });
 }
+
+function faultBox(f) {
+  var lvl = {Customer: 'může řešit uživatel', Installer: 'pro servis'}[f.level] || '';
+  var h = '<div class="box"><b>' + esc(f.label || f.code) + '</b>' + (f.title ? ' – ' + esc(f.title) : (f.known === false ? ' – neznámý kód' : ''));
+  var meta = [];
+  if (f.title_en && f.title_en !== f.title) meta.push(esc(f.title_en));
+  if (lvl) meta.push(lvl);
+  if (f.time) meta.push('od ' + esc(f.time.replace('T', ' ')));
+  if (meta.length) h += '<br><span class="muted">' + meta.join(' · ') + '</span>';
+  if (f.description) h += '<br><span class="desc">' + esc(f.description) + '</span>';
+  if ((f.alternatives || []).length) h += '<details data-k="' + esc(f.label || f.code) + '"><summary>Možné příčiny a postup (' + f.alternatives.length + ', anglicky)</summary><table><thead><tr><th>Příčina</th><th>Postup</th></tr></thead><tbody>' +
+    f.alternatives.map(function (a) { return '<tr><td>' + esc(a.reason) + '</td><td>' + esc(a.action) + '</td></tr>'; }).join('') + '</tbody></table></details>';
+  if (f.raw) h += '<span class="muted">' + esc(JSON.stringify(f.raw)) + '</span>';
+  return h + '</div>';
+}
+function lookupCode() {
+  var c = $('ec_code').value.trim(); if (!c) return;
+  api('/api/errorcode/' + encodeURIComponent(c)).then(function (r) { var f = r.result; f.label = String(f.code || c);
+    $('ec_res').innerHTML = f.known ? faultBox(f) : '<div class="box">Kód ' + esc(c) + ' v tabulce není.</div>'; }).catch(function (e) { msg(e.message, false); });
+}
+function testText() { api('/api/loxone_text/test').then(function (r) { msg('Zkušební text: ' + r.result, r.ok); }).catch(function (e) { msg(e.message, false); }); }
 
 function setMode(k) {
   if (!confirm('Přepnout tepelné čerpadlo do režimu „' + mlabel(k) + '“?')) return;
@@ -317,6 +354,7 @@ function saveAll() {
     return {id: l.slice(0, i).trim(), path: l.slice(i + 1).trim()}; }).filter(Boolean);
   var body = {http_port: +$('s_port').value, poll_interval: +$('s_poll').value, api_key: $('s_key').value, loglevel: $('s_log').value,
     udp: {enabled: $('u_en').value === '1', host: $('u_host').value, port: +$('u_port').value || 0, prefix: $('u_prefix').value},
+    loxone_text: {enabled: $('t_en').value === '1', miniserver: $('t_ms').value || '1', input: $('t_in').value.trim()},
     points: pts, modes: modes};
   var portChanged = CFG && body.http_port !== CFG.http_port;
   api('/api/config', 'POST', body).then(function () { msg('Uloženo' + (portChanged ? ' – restartuji kvůli změně portu' : ''), true);
@@ -353,6 +391,11 @@ function loxHelp() {
       '</td><td><code>"' + esc(p.id) + '":\\v</code></td></tr>'; }).join('') + '</tbody></table></li>' +
     '<li>Pro zobrazení v aplikaci zapojte <i>mode_num</i> do bloku Stav (1 = Vytápění, 2 = Chlazení, 3 = Léto) a <i>auth</i> = 0 použijte jako hlášení ztráty spojení.</li>' +
     '<li>Hlášení poruch: na vstup <i>fault</i> zapojte blok „Větší než“ (hodnota 0) a v jeho vlastnostech vyplňte zprávu při zapnutí – Loxone pošle notifikaci, jakmile čerpadlo ohlásí poruchu.</li></ol>';
+  h += '<p><b>D) Text poruchy</b> – Loxone neumí z HTTP vstupu přečíst text, proto ho plugin umí poslat sám: v Loxone Configu vytvořte ' +
+    '<i>virtuální textový vstup</i>, v Nastavení pluginu zapněte „Text poruchy do Loxone“, vyberte Miniserver a zadejte UUID (nebo jednoduchý název bez mezer a lomítek) vstupu. ' +
+    'Plugin pošle např. <code>A01-5246 Poplach Z1: elektrický dotop E2 …</code>, bez poruchy <code>-</code>. Použije přihlášení k Miniserveru uložené v LoxBerry. ' +
+    'Stejný text je i v <code>/api/status</code> jako <code>fault_text</code>.' +
+    ((DETAILS || {}).text_status ? ' Poslední odeslání: ' + esc(DETAILS.text_status) + '.' : '') + '</p>';
   h += '<p><b>Další příkazy</b> – libovolnou zapisovatelnou hodnotu z průzkumu lze nastavit příkazem <code>' + esc(base) +
     '/api/set?path=&lt;cesta&gt;&amp;value=&lt;hodnota&gt;' + esc(key ? '&key=' + CFG.api_key : '') + '</code>.' +
     (EXTRA.length ? ' Šablona výstupu už obsahuje:<table><tbody>' + EXTRA.map(function (c) { return '<tr><td>' + esc(c.title) + '</td><td><code>' + esc(base + c.url) + '</code></td></tr>'; }).join('') + '</tbody></table>' : '') + '</p>';
