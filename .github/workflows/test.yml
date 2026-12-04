@@ -8,8 +8,8 @@ jobs:
       matrix:
         python: ["3.9", "3.11"]   # 3.9 = LoxBerry on Debian bullseye
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: Install Python ${{ matrix.python }} and dependencies
         run: |
           uv venv -p ${{ matrix.python }} .venv
