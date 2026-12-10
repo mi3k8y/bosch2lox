@@ -3,10 +3,11 @@ P="${3:-bosch2lox}"; LBHOMEDIR="${5:-$LBHOMEDIR}"
 B="/tmp/${P}_upgrade"
 if [ -f "$B/config.json" ]; then
   cp -a "$B/config.json" "$LBHOMEDIR/config/plugins/$P/config.json"
-  if [ -d "$B/data" ]; then
+  if [ -f "$B/plugindata/scan.json" ]; then
     # keep the saved device scan (write checks and ready-made Loxone commands depend on it)
-    mkdir -p "$LBHOMEDIR/config/plugins/$P/data"
-    cp -a "$B/data/." "$LBHOMEDIR/config/plugins/$P/data/"
+    mkdir -p "$LBHOMEDIR/data/plugins/$P"
+    cp -a "$B/plugindata/scan.json" "$LBHOMEDIR/data/plugins/$P/scan.json"
+    echo "<OK> Saved device scan restored"
   fi
   rm -rf "$B"
   echo "<OK> Configuration restored"

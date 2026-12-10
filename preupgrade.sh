@@ -5,5 +5,8 @@ P="${3:-bosch2lox}"; LBHOMEDIR="${5:-$LBHOMEDIR}"
 "$LBHOMEDIR/bin/plugins/$P/bosch2lox_ctl.sh" stop >/dev/null 2>&1
 B="/tmp/${P}_upgrade"; rm -rf "$B" && mkdir -p "$B"
 cp -a "$LBHOMEDIR/config/plugins/$P/." "$B/" 2>/dev/null
-echo "<OK> Configuration backed up"
+# saved device scan lives in the plugin data folder, which LoxBerry replaces on upgrade
+mkdir -p "$B/plugindata"
+cp -a "$LBHOMEDIR/data/plugins/$P/." "$B/plugindata/" 2>/dev/null
+echo "<OK> Configuration and saved device scan backed up"
 exit 0
