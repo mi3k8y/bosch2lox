@@ -399,7 +399,7 @@ function loxHelp() {
   h += '<p><b>Další příkazy</b> – libovolnou zapisovatelnou hodnotu z průzkumu lze nastavit příkazem <code>' + esc(base) +
     '/api/set?path=&lt;cesta&gt;&amp;value=&lt;hodnota&gt;' + esc(key ? '&key=' + CFG.api_key : '') + '</code>.' +
     (EXTRA.length ? ' Šablona výstupu už obsahuje:<table><tbody>' + EXTRA.map(function (c) { return '<tr><td>' + esc(c.title) + (c.analog ? '<br><i>analogový příkaz: &lt;v&gt; = hodnota vstupu (' + esc(c.min + '–' + c.max) + '), mimo rozsah plugin ořízne</i>' : '') + '</td><td><code>' + esc(base + c.url) + '</code></td></tr>'; }).join('') + '</tbody></table>' +
-      '<p><b>E) Teplá voda</b> – režimy TV (Vypnuto / Komfort / Eco / Eco+) zapojte na rádiová tlačítka; stav <code>dhw_mode</code> je poloha v seznamu režimu (0 Off, 1 low = Eco, 2 high = Komfort, 3 vlastní program, 4 eco = Eco+). ' +
+      '<p><b>E) Teplá voda</b> – režimy TV (Vypnuto / Komfort / Eco / Eco+) zapojte na rádiová tlačítka; stav <code>dhw_mode</code> je poloha v seznamu režimu (0 Off, 1 low = Komfort, 2 high = Eco, 3 vlastní program, 4 eco = Eco+). ' +
       'Analogové příkazy (teplota a délka jednorázového ohřevu, teploty režimů) napojte na virtuální vstup nebo blok Analogový; Loxone je pošle při každé změně hodnoty. Hodnota se pak objeví ve stavech <code>dhw_charge_setpoint</code>, <code>dhw_charge_duration</code> a <code>dhw_level_*</code>.</p>' : '') + '</p>';
   h += '<p><b>C) Volitelně UDP</b> – je-li v Nastavení zapnuté, plugin posílá změny jako <code>' + esc(CFG.udp.prefix || 'bosch2lox') +
     '/&lt;hodnota&gt;=&lt;číslo&gt;</code>. Rozpoznání ve virtuálním UDP vstupu např. <code>' + esc(CFG.udp.prefix || 'bosch2lox') + '/mode_num=\\v</code>. HTTP vstup pak není potřeba.</p></div>';

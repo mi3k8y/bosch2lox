@@ -238,7 +238,7 @@ def main():
     cmds = {c["key"]: c for c in get(base + "/api/commands")["result"]}
     assert set(cmds) == {"dhw_charge_start", "dhw_charge_stop", "dhw_mode_off", "dhw_mode_high", "dhw_mode_low",
                          "dhw_mode_eco", "dhw_mode_ownprogram", "dhw_charge_setpoint"}, sorted(cmds)
-    assert cmds["dhw_mode_high"]["title"].endswith("Komfort") and cmds["dhw_mode_eco"]["title"].endswith("Eco+")
+    assert cmds["dhw_mode_low"]["title"].endswith("Komfort") and cmds["dhw_mode_high"]["title"].endswith("Eco") and cmds["dhw_mode_eco"]["title"].endswith("Eco+")
     assert cmds["dhw_charge_setpoint"]["analog"] and cmds["dhw_charge_setpoint"]["url"].endswith("value=<v>")
     xml = urllib.request.urlopen(base + "/api/loxone/vo.xml").read().decode()
     assert "/api/mode/cooling" in xml and "/api/set?path=/dhwCircuits/dhw1/charge&amp;value=start" in xml, xml

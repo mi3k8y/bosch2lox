@@ -5,6 +5,8 @@
   which LoxBerry replaces on upgrade, so pre/postupgrade now back it up and restore it there
   (0.4.2 restored the wrong folder).
 - The package data folder holds a README instead of a hidden placeholder file.
+- Hot water mode names fixed to match the HPC 400 display: `low` = Komfort, `high` = Eco, `eco` = Eco+
+  (0.4.1 had Komfort and Eco swapped).
 
 ## 0.4.2 - 2026-12-10
 - Upgrade keeps the saved device scan (`data/scan.json`): before, every update emptied it, so the ready-made

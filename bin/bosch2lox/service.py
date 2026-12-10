@@ -101,16 +101,16 @@ DHW_RE = re.compile(r"^/dhwCircuits/(dhw[0-9]+)/(charge|operationMode|singleChar
                     r"temperatureLevels/(?:high|low|eco))$")
 DHW_MODE_TITLES = (  # KM200 value -> name on the HPC 400 display (ASCII-only source)
     ("Off", "Vypnuto"),
-    ("high", "Komfort"),
-    ("low", "Eco"),
+    ("low", "Komfort"),
+    ("high", "Eco"),
     ("eco", "Eco+"),
     ("ownprogram", "Vlastn\u00ed program"),
 )
 DHW_ANALOG_TITLES = {
     "singleChargeSetpoint": ("dhw_charge_setpoint", "teplota jednor\u00e1zov\u00e9ho oh\u0159evu (\u00b0C)"),
     "chargeDuration": ("dhw_charge_duration", "d\u00e9lka jednor\u00e1zov\u00e9ho oh\u0159evu (min)"),
-    "temperatureLevels/high": ("dhw_level_high", "teplota Komfort (\u00b0C)"),
-    "temperatureLevels/low": ("dhw_level_low", "teplota Eco (\u00b0C)"),
+    "temperatureLevels/low": ("dhw_level_low", "teplota Komfort (\u00b0C)"),
+    "temperatureLevels/high": ("dhw_level_high", "teplota Eco (\u00b0C)"),
     "temperatureLevels/eco": ("dhw_level_eco", "teplota Eco+ (\u00b0C)"),
 }
 

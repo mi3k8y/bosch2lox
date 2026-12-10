@@ -222,9 +222,9 @@ The plugin contains a step-by-step wizard with two templates.
 | Permanent summer | `/api/mode/summer` |
 | Automatic | `/api/mode/auto` |
 | Hot water - one-off charge start / stop | `/api/set?path=/dhwCircuits/dhw1/charge&value=start` / `...=stop` |
-| Hot water - mode Off / Komfort / Eco / Eco+ / own program | `/api/set?path=/dhwCircuits/dhw1/operationMode&value=high` (`Off`, `high`, `low`, `eco`, `ownprogram`) |
+| Hot water - mode Off / Komfort / Eco / Eco+ / own program | `/api/set?path=/dhwCircuits/dhw1/operationMode&value=low` (`Off`, `low` = Komfort, `high` = Eco, `eco` = Eco+, `ownprogram`) |
 | Hot water - one-off charge temperature / duration (analog) | `/api/set?path=/dhwCircuits/dhw1/singleChargeSetpoint&value=<v>` / `.../chargeDuration&value=<v>` |
-| Hot water - Komfort / Eco / Eco+ temperature (analog) | `/api/set?path=/dhwCircuits/dhw1/temperatureLevels/high&value=<v>` (`low`, `eco`) |
+| Hot water - Komfort / Eco / Eco+ temperature (analog) | `/api/set?path=/dhwCircuits/dhw1/temperatureLevels/low&value=<v>` (`low` = Komfort, `high` = Eco, `eco` = Eco+) |
 
 Hot water commands are added only when the scan shows the point as writeable (analog ones also need a min/max).
 A digital command is sent on the rising edge of its input; an analog command (`<v>`) on every value change.

@@ -105,10 +105,10 @@ Teplá voda (návrh pluginu z průzkumu):
 
 | Vstup | Význam |
 |---|---|
-| `dhw_mode` | režim TV: 0 Vypnuto, 1 Eco (`low`), 2 Komfort (`high`), 3 vlastní program, 4 Eco+ (`eco`) |
+| `dhw_mode` | režim TV: 0 Vypnuto, 1 Komfort (`low`), 2 Eco (`high`), 3 vlastní program, 4 Eco+ (`eco`) |
 | `dhw_charge_setpoint` | teplota jednorázového ohřevu (°C) |
 | `dhw_charge_duration` | délka jednorázového ohřevu (min) |
-| `dhw_level_high` / `dhw_level_low` / `dhw_level_eco` | žádaná teplota v režimu Komfort / Eco / Eco+ (°C) |
+| `dhw_level_low` / `dhw_level_high` / `dhw_level_eco` | žádaná teplota v režimu Komfort / Eco / Eco+ (°C) |
 
 Názvy Komfort / Eco / Eco+ odpovídají displeji regulace HPC 400. Pořadí čísel se může u jiných regulací lišit,
 proto platí legenda v pluginu.
