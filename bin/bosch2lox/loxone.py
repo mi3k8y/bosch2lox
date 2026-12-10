@@ -32,8 +32,9 @@ def virtual_output(modes, base_url, api_key="", extras=None):
     for cmd in extras or []:
         url = cmd["url"] + (("&key=%s" % api_key) if api_key else "")
         out += ('\t<VirtualOutCmd Title=%s Comment="" CmdOnMethod="GET" CmdOn=%s CmdOnHTTP="" CmdOnPost="" '
-                'CmdOffMethod="GET" CmdOff="" CmdOffHTTP="" CmdOffPost="" Analog="false" Repeat="0" '
-                'RepeatRate="0"/>\n' % (quoteattr("Bosch T\u010c / %s" % cmd["title"]), quoteattr(url)))
+                'CmdOffMethod="GET" CmdOff="" CmdOffHTTP="" CmdOffPost="" Analog="%s" Repeat="0" '
+                'RepeatRate="0"/>\n' % (quoteattr("Bosch T\u010c / %s" % cmd["title"]), quoteattr(url),
+                                         "true" if cmd.get("analog") else "false"))
     out += "</VirtualOut>\n"
     return out
 

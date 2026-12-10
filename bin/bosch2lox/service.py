@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from . import faults, km200, lbms, loxone
 
 LOG = logging.getLogger("bosch2lox")
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 MASK = "********"
 
 DEFAULT_MODES = {
@@ -86,23 +86,90 @@ POINT_CANDIDATES = (
     ("supply_setpoint", "/system/sensors/temperatures/supply_t1_setpoint"),
     ("dhw_setpoint", "/dhwCircuits/dhw1/currentSetpoint"),
     ("dhw_charge", "/dhwCircuits/dhw1/charge"),
+    ("dhw_mode", "/dhwCircuits/dhw1/operationMode"),
+    ("dhw_charge_setpoint", "/dhwCircuits/dhw1/singleChargeSetpoint"),
+    ("dhw_charge_duration", "/dhwCircuits/dhw1/chargeDuration"),
+    ("dhw_level_high", "/dhwCircuits/dhw1/temperatureLevels/high"),
+    ("dhw_level_low", "/dhwCircuits/dhw1/temperatureLevels/low"),
+    ("dhw_level_eco", "/dhwCircuits/dhw1/temperatureLevels/eco"),
 )
 HEALTH_LEVEL = {"ok": 0, "maintenance": 1, "error": 2}
 CHARGE_RE = re.compile(r"^/dhwCircuits/(dhw[0-9]+)/charge$")
+
+
+DHW_RE = re.compile(r"^/dhwCircuits/(dhw[0-9]+)/(charge|operationMode|singleChargeSetpoint|chargeDuration|"
+                    r"temperatureLevels/(?:high|low|eco))$")
+DHW_MODE_TITLES = (  # KM200 value -> name on the HPC 400 display (ASCII-only source)
+    ("Off", "Vypnuto"),
+    ("high", "Komfort"),
+    ("low", "Eco"),
+    ("eco", "Eco+"),
+    ("ownprogram", "Vlastn\u00ed program"),
+)
+DHW_ANALOG_TITLES = {
+    "singleChargeSetpoint": ("dhw_charge_setpoint", "teplota jednor\u00e1zov\u00e9ho oh\u0159evu (\u00b0C)"),
+    "chargeDuration": ("dhw_charge_duration", "d\u00e9lka jednor\u00e1zov\u00e9ho oh\u0159evu (min)"),
+    "temperatureLevels/high": ("dhw_level_high", "teplota Komfort (\u00b0C)"),
+    "temperatureLevels/low": ("dhw_level_low", "teplota Eco (\u00b0C)"),
+    "temperatureLevels/eco": ("dhw_level_eco", "teplota Eco+ (\u00b0C)"),
+}
+
+
+def dhw_mode_title(value):
+    return dict(DHW_MODE_TITLES).get(value, value)
 
 
 def extra_commands(scan):
     """Ready-made Loxone commands for well-known writeable points found in the scan."""
     out = []
     for leaf in (scan or {}).get("leaves", []):
-        m = CHARGE_RE.match(leaf.get("id") or "")
-        if m and leaf.get("writeable") and "start" in (leaf.get("allowedValues") or []):
-            suffix = "" if m.group(1) == "dhw1" else " " + m.group(1)
-            out.append({"key": "dhw_charge_start", "title": "Tepl\u00e1 voda%s - jednor\u00e1zov\u00fd oh\u0159ev start" % suffix,
-                        "url": "/api/set?path=%s&value=start" % leaf["id"]})
-            out.append({"key": "dhw_charge_stop", "title": "Tepl\u00e1 voda%s - jednor\u00e1zov\u00fd oh\u0159ev stop" % suffix,
-                        "url": "/api/set?path=%s&value=stop" % leaf["id"]})
+        m = DHW_RE.match(leaf.get("id") or "")
+        if not (m and leaf.get("writeable")):
+            continue
+        circuit, kind = m.group(1), m.group(2)
+        suffix = "" if circuit == "dhw1" else " " + circuit
+        key_suffix = "" if circuit == "dhw1" else "_" + circuit
+        allowed = leaf.get("allowedValues") or []
+        base = "/api/set?path=%s&value=" % leaf["id"]
+        if kind == "charge" and "start" in allowed:
+            out.append({"key": "dhw_charge_start" + key_suffix, "analog": False,
+                        "title": "Tepl\u00e1 voda%s - jednor\u00e1zov\u00fd oh\u0159ev start" % suffix,
+                        "url": base + "start"})
+            out.append({"key": "dhw_charge_stop" + key_suffix, "analog": False,
+                        "title": "Tepl\u00e1 voda%s - jednor\u00e1zov\u00fd oh\u0159ev stop" % suffix,
+                        "url": base + "stop"})
+        elif kind == "operationMode":
+            for value, title in DHW_MODE_TITLES:
+                if value in allowed:
+                    out.append({"key": "dhw_mode_%s%s" % (value.lower(), key_suffix), "analog": False,
+                                "title": "Tepl\u00e1 voda%s - re\u017eim %s" % (suffix, title),
+                                "url": base + value})
+        elif kind in DHW_ANALOG_TITLES and "minValue" in leaf and "maxValue" in leaf:
+            key, title = DHW_ANALOG_TITLES[kind]
+            out.append({"key": key + key_suffix, "analog": True,
+                        "title": "Tepl\u00e1 voda%s - %s" % (suffix, title),
+                        "url": base + "<v>", "min": leaf["minValue"], "max": leaf["maxValue"]})
     return out
+
+
+def check_value(leaf, value):
+    """Validate/limit a value against the point's metadata from the scan (KM200 rejects anything else)."""
+    if not leaf:
+        return value
+    allowed = leaf.get("allowedValues")
+    if isinstance(value, str) and isinstance(allowed, list) and allowed:
+        if value not in allowed:
+            raise ValueError("value '%s' not allowed for %s (allowed: %s)" % (value, leaf.get("id"), ", ".join(allowed)))
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        lo, hi = leaf.get("minValue"), leaf.get("maxValue")
+        if isinstance(lo, (int, float)) and value < lo:
+            value = lo
+        if isinstance(hi, (int, float)) and value > hi:
+            value = hi
+        if leaf.get("type") == "floatValue":
+            value = float(round(value * 2) / 2.0)  # KM200 setpoints use 0.5 steps
+    return value
 
 
 def suggest(scan):
@@ -376,8 +443,12 @@ class Manager:
         return self.client.get(path)
 
     def set_path(self, path, value):
+        leaf = next((l for l in (self.scan_result() or {}).get("leaves", []) if l.get("id") == path), None)
+        if leaf is not None and not leaf.get("writeable"):
+            raise ValueError("%s is not writeable" % path)
+        value = check_value(leaf, parse_value(value))
         LOG.info("PUT %s = %s", path, value)
-        self.client.put(path, parse_value(value))
+        self.client.put(path, value)
         self.poll_soon()
         return True
 

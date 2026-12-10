@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1 - 2026-12-10
+- Hot water control from Loxone: Virtual Output commands for the hot water mode (Off / Komfort / Eco / Eco+ /
+  own program, names as on the HPC 400 display) and analog commands (`<v>`) for the one-off charge temperature
+  and duration and for the Komfort / Eco / Eco+ temperatures. Commands are generated from the device scan.
+- New suggested status points `dhw_mode`, `dhw_charge_setpoint`, `dhw_charge_duration` and `dhw_level_high` /
+  `dhw_level_low` / `dhw_level_eco`.
+- `/api/set` checks writes against the scan: numbers are clamped to the device range and rounded to 0.5,
+  unknown text values and read-only points are refused (HTTP 400).
+- Loxone guide in the web UI: hot water section, analog commands marked with their range.
+
 ## 0.4.0 - 2026-12-04
 - Fault decoding: every notification is shown with its display code, numeric cause code, a Czech title, the
   English original, description, responsibility level and the list of possible causes with actions

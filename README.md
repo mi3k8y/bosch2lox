@@ -152,6 +152,8 @@ Besides the built-in fields, any number of data points can be polled. One line p
 outdoor_temp = /system/sensors/temperatures/outdoor_t1
 supply_temp  = /system/sensors/temperatures/supply_t1
 dhw_charge   = /dhwCircuits/dhw1/charge
+dhw_mode     = /dhwCircuits/dhw1/operationMode
+dhw_charge_setpoint = /dhwCircuits/dhw1/singleChargeSetpoint
 ```
 
 The id (a-z, 0-9, `_`) becomes the field name in the API and in Loxone. **Text values are converted to
@@ -220,8 +222,14 @@ The plugin contains a step-by-step wizard with two templates.
 | Permanent summer | `/api/mode/summer` |
 | Automatic | `/api/mode/auto` |
 | Hot water - one-off charge start / stop | `/api/set?path=/dhwCircuits/dhw1/charge&value=start` / `...=stop` |
+| Hot water - mode Off / Komfort / Eco / Eco+ / own program | `/api/set?path=/dhwCircuits/dhw1/operationMode&value=high` (`Off`, `high`, `low`, `eco`, `ownprogram`) |
+| Hot water - one-off charge temperature / duration (analog) | `/api/set?path=/dhwCircuits/dhw1/singleChargeSetpoint&value=<v>` / `.../chargeDuration&value=<v>` |
+| Hot water - Komfort / Eco / Eco+ temperature (analog) | `/api/set?path=/dhwCircuits/dhw1/temperatureLevels/high&value=<v>` (`low`, `eco`) |
 
-A command is sent on the rising edge of its input. Do not hold two mode commands on at the same time.
+Hot water commands are added only when the scan shows the point as writeable (analog ones also need a min/max).
+A digital command is sent on the rising edge of its input; an analog command (`<v>`) on every value change.
+Writes are checked against the scan: numbers are clamped to the device's range and rounded to 0.5, unknown
+text values and read-only points are refused with HTTP 400. Do not hold two mode commands on at the same time.
 
 ### B) Status - Virtual HTTP Input
 

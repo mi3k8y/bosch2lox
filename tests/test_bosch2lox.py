@@ -30,7 +30,17 @@ TREE = {
     "/system/healthStatus": {"id": "/system/healthStatus", "type": "stringValue", "value": "ok",
                              "allowedValues": ["error", "maintenance", "ok"]},
     "/notifications": {"id": "/notifications", "type": "errorList", "values": []},
-    "/dhwCircuits": {"id": "/dhwCircuits", "type": "refEnum", "references": [{"id": "/dhwCircuits/dhw1/charge"}]},
+    "/dhwCircuits": {"id": "/dhwCircuits", "type": "refEnum", "references": [
+        {"id": "/dhwCircuits/dhw1/charge"}, {"id": "/dhwCircuits/dhw1/operationMode"},
+        {"id": "/dhwCircuits/dhw1/singleChargeSetpoint"}, {"id": "/dhwCircuits/dhw1/temperatureLevels/high"}]},
+    "/dhwCircuits/dhw1/operationMode": {"id": "/dhwCircuits/dhw1/operationMode", "type": "stringValue",
+                                        "value": "high", "writeable": 1,
+                                        "allowedValues": ["Off", "low", "high", "ownprogram", "eco"]},
+    "/dhwCircuits/dhw1/singleChargeSetpoint": {"id": "/dhwCircuits/dhw1/singleChargeSetpoint", "type": "floatValue",
+                                               "value": 65, "writeable": 1, "minValue": 50, "maxValue": 70},
+    "/dhwCircuits/dhw1/temperatureLevels/high": {"id": "/dhwCircuits/dhw1/temperatureLevels/high",
+                                                 "type": "floatValue", "value": 40, "writeable": 0,
+                                                 "minValue": 30, "maxValue": 46},
     "/dhwCircuits/dhw1/charge": {"id": "/dhwCircuits/dhw1/charge", "type": "stringValue", "value": "stop",
                                  "writeable": 1, "allowedValues": ["stop", "start"]},
     "/system/sensors": {"id": "/system/sensors", "type": "refEnum",
@@ -220,9 +230,38 @@ def main():
     assert sug["modes"]["auto"]["writes"] and not sug["modes"]["auto"]["match"]
     assert "no_cooling" in sug["notes"] and sug["points"] == [
         {"id": "outdoor_temp", "path": "/system/sensors/temperatures/outdoor_t1"},
-        {"id": "dhw_charge", "path": "/dhwCircuits/dhw1/charge"}], sug
+        {"id": "dhw_charge", "path": "/dhwCircuits/dhw1/charge"},
+        {"id": "dhw_mode", "path": "/dhwCircuits/dhw1/operationMode"},
+        {"id": "dhw_charge_setpoint", "path": "/dhwCircuits/dhw1/singleChargeSetpoint"},
+        {"id": "dhw_level_high", "path": "/dhwCircuits/dhw1/temperatureLevels/high"}], sug
+    # hot water commands: modes with display names, analog setpoint with <v>, read-only level skipped
+    cmds = {c["key"]: c for c in get(base + "/api/commands")["result"]}
+    assert set(cmds) == {"dhw_charge_start", "dhw_charge_stop", "dhw_mode_off", "dhw_mode_high", "dhw_mode_low",
+                         "dhw_mode_eco", "dhw_mode_ownprogram", "dhw_charge_setpoint"}, sorted(cmds)
+    assert cmds["dhw_mode_high"]["title"].endswith("Komfort") and cmds["dhw_mode_eco"]["title"].endswith("Eco+")
+    assert cmds["dhw_charge_setpoint"]["analog"] and cmds["dhw_charge_setpoint"]["url"].endswith("value=<v>")
     xml = urllib.request.urlopen(base + "/api/loxone/vo.xml").read().decode()
     assert "/api/mode/cooling" in xml and "/api/set?path=/dhwCircuits/dhw1/charge&amp;value=start" in xml, xml
+    assert 'singleChargeSetpoint&amp;value=&lt;v&gt;" CmdOnHTTP="" CmdOnPost="" CmdOffMethod="GET" CmdOff="" ' \
+           'CmdOffHTTP="" CmdOffPost="" Analog="true"' in xml, xml
+    # writes are checked against the scan: clamped to the range, 0.5 steps, unknown text and read-only refused
+    get(base + "/api/set?path=/dhwCircuits/dhw1/singleChargeSetpoint&value=80")
+    assert TREE["/dhwCircuits/dhw1/singleChargeSetpoint"]["value"] == 70.0
+    get(base + "/api/set?path=/dhwCircuits/dhw1/singleChargeSetpoint&value=55.3")
+    assert TREE["/dhwCircuits/dhw1/singleChargeSetpoint"]["value"] == 55.5
+    get(base + "/api/set?path=/dhwCircuits/dhw1/operationMode&value=eco")
+    assert TREE["/dhwCircuits/dhw1/operationMode"]["value"] == "eco"
+    for bad in ("/dhwCircuits/dhw1/operationMode&value=turbo", "/dhwCircuits/dhw1/temperatureLevels/high&value=45"):
+        try:
+            get(base + "/api/set?path=" + bad)
+            raise AssertionError("expected error for " + bad)
+        except urllib.error.HTTPError as e:
+            assert e.code == 400, (bad, e.code)
+    post("/api/config", {"points": [{"id": "outdoor_temp", "path": "/system/sensors/temperatures/outdoor_t1"},
+                                    {"id": "dhw_mode", "path": "/dhwCircuits/dhw1/operationMode"}]})
+    time.sleep(2.5)
+    st = get(base + "/api/status")
+    assert st["dhw_mode"] == 4, st
     xml = urllib.request.urlopen(base + "/api/loxone/vi.xml").read().decode()
     assert '"outdoor_temp":\\v' in xml
     log = open(os.path.join(tmp, "l.log")).read()

@@ -74,8 +74,14 @@ V pluginu je oddíl **Napojení na Loxone** s postupem a dvěma šablonami:
 1. Stáhněte `VO_Bosch2Lox.xml`.
 2. V Loxone Configu označte *Virtuální výstupy*, zvolte *Předdefinovaná zařízení -> Importovat šablonu* a
    vyberte soubor. Pak šablonu vložte.
-3. Vznikne výstup s příkazem pro každý režim a pro jednorázový ohřev teplé vody. Příkaz se odešle při
-   náběžné hraně na vstupu.
+3. Vznikne výstup s příkazem pro každý režim a pro teplou vodu (podle toho, co čerpadlo nabízí):
+   - jednorázový ohřev start / stop,
+   - režim teplé vody Vypnuto / Komfort / Eco / Eco+ / Vlastní program,
+   - analogové příkazy: teplota a délka jednorázového ohřevu a teploty režimů Komfort, Eco a Eco+.
+
+   Digitální příkaz se odešle při náběžné hraně na vstupu. Analogový příkaz obsahuje `<v>` a Loxone ho pošle
+   při každé změně hodnoty na vstupu. Plugin hodnotu před zápisem ořízne na rozsah, který čerpadlo povoluje
+   (např. jednorázový ohřev 50–70 °C), a zaokrouhlí na 0,5. Neplatný text a hodnotu jen ke čtení odmítne.
 
 **Stav (virtuální HTTP vstup)**
 
@@ -94,6 +100,18 @@ V pluginu je oddíl **Napojení na Loxone** s postupem a dvěma šablonami:
 
 Textové hodnoty (např. `stop` / `start`) chodí do Loxone jako čísla 0, 1, 2 ... podle pořadí v seznamu
 povolených hodnot; legenda je v pluginu.
+
+Teplá voda (návrh pluginu z průzkumu):
+
+| Vstup | Význam |
+|---|---|
+| `dhw_mode` | režim TV: 0 Vypnuto, 1 Eco (`low`), 2 Komfort (`high`), 3 vlastní program, 4 Eco+ (`eco`) |
+| `dhw_charge_setpoint` | teplota jednorázového ohřevu (°C) |
+| `dhw_charge_duration` | délka jednorázového ohřevu (min) |
+| `dhw_level_high` / `dhw_level_low` / `dhw_level_eco` | žádaná teplota v režimu Komfort / Eco / Eco+ (°C) |
+
+Názvy Komfort / Eco / Eco+ odpovídají displeji regulace HPC 400. Pořadí čísel se může u jiných regulací lišit,
+proto platí legenda v pluginu.
 
 **Doporučení pro logiku v Loxone**
 
