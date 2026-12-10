@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from . import faults, km200, lbms, loxone
 
 LOG = logging.getLogger("bosch2lox")
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 MASK = "********"
 
 DEFAULT_MODES = {

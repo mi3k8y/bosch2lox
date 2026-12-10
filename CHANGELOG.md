@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 - 2026-12-10
+- Upgrade keeps the saved device scan (`data/scan.json`): before, every update emptied it, so the ready-made
+  hot water commands and the write checks of `/api/set` were missing until a new scan was run.
+
 ## 0.4.1 - 2026-12-10
 - Hot water control from Loxone: Virtual Output commands for the hot water mode (Off / Komfort / Eco / Eco+ /
   own program, names as on the HPC 400 display) and analog commands (`<v>`) for the one-off charge temperature
